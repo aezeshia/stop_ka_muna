@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>JavaScript Stoplight Simulation</title>
+  <style>
+    :root {
+      --bg: #020202;
+      --panel: rgba(9, 11, 16, 0.82);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --text: #f5f7fb;
+      --muted: rgba(245, 247, 251, 0.68);
+      --line: rgba(255, 255, 255, 0.06);
+      --accent: #ff4d5f;
+      --accent-soft: rgba(255, 77, 95, 0.2);
+      --shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+    }
+
+    body {
+      position: relative;
+      overflow-x: hidden;
+      font-family: "Bahnschrift", "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top, rgba(255, 255, 255, 0.06), transparent 18%),
+        radial-gradient(circle at 80% 20%, var(--accent-soft), transparent 24%),
+        linear-gradient(180deg, #020202 0%, #090b10 100%);
+    }
+
+    #particleCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background:
+        radial-gradient(circle at center, rgba(255, 255, 255, 0.02), transparent 48%),
+        #020202;
+    }
+
+    .page-shell {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .dashboard {
+      width: min(1120px, 100%);
+      padding: clamp(22px, 3vw, 34px);
+      border: 1px solid var(--panel-border);
+      border-radius: 28px;
+      background:
+        linear-gradient(145deg, rgba(18, 22, 30, 0.92), rgba(7, 8, 12, 0.78)),
+        var(--panel);
+      backdrop-filter: blur(14px);
+      box-shadow: var(--shadow);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .brand-chip,
+    .mini-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--muted);
+      font-size: 0.82rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .brand-dot,
+    .mini-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 18px var(--accent);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(300px, 1.1fr) minmax(300px, 0.9fr);
+      gap: 22px;
+    }
+
+    .display-card,
+    .control-card {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.025);
+      overflow: hidden;
+    }
+
+    .display-card {
+      padding: 22px;
+    }
+
+    .signal-stage {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 520px;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01)),
+        radial-gradient(circle at center, var(--accent-soft), transparent 42%),
+        #05070b;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+      isolation: isolate;
+    }
+
+    .signal-stage::before {
+      content: "";
+      position: absolute;
+      inset: 18px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      pointer-events: none;
+    }
+
+    .signal-glow {
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      filter: blur(40px);
+      opacity: 0.95;
+      transition: background 0.35s ease, transform 0.35s ease;
+      z-index: -1;
+    }
+
+    .signal-stage.pop .signal-glow {
+      transform: scale(1.08);
+    }
+
+    #myImage {
+      width: min(100%, 270px);
+      max-width: 270px;
+      filter: drop-shadow(0 22px 38px rgba(0, 0, 0, 0.45));
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-top: 18px;
+      padding: 4px 4px 0;
+    }
+
+    .status-copy p,
+    .hero-copy p {
+      margin: 0;
+    }
+
+    .status-label,
+    .section-label {
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 0.76rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .status-value {
+      margin: 0;
+      font-family: "Rockwell", "Georgia", serif;
+      font-size: clamp(2.7rem, 6vw, 4.35rem);
+      line-height: 0.95;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .status-description {
+      max-width: 34ch;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.65;
+    }
+
+    .status-pill {
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 0.82rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .control-card {
+      padding: 26px 24px 24px;
+    }
+
+    .hero-copy h1 {
+      margin: 0;
+      font-family: "Rockwell", "Georgia", serif;
+      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      line-height: 1;
+      letter-spacing: 0.04em;
+    }
+
+    .hero-copy .hero-text {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 1.02rem;
+      line-height: 1.7;
+    }
+
+    .button-stack {
+      display: grid;
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .light-button {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .light-button:hover,
+    .light-button:focus-visible {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.26);
+      outline: none;
+    }
+
+    .light-button.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 36px rgba(0, 0, 0, 0.3);
+    }
+
+    .button-copy {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .button-dot {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      box-shadow: 0 0 18px currentColor;
+    }
+
+    .button-dot.red {
+      color: #ff4d5f;
+      background: #ff4d5f;
+    }
+
+    .button-dot.yellow {
+      color: #ffd54a;
+      background: #ffd54a;
+    }
+
+    .button-dot.green {
+      color: #35de7e;
+      background: #35de7e;
+    }
+
+    .button-text strong,
+    .button-text span {
+      display: block;
+    }
+
+    .button-text strong {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .button-text span {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .button-key {
+      color: var(--muted);
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+
+    .info-card {
+      padding: 16px 16px 18px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .info-card span,
+    .info-card strong {
+      display: block;
+    }
+
+    .info-card span {
+      color: var(--muted);
+      font-size: 0.74rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .info-card strong {
+      margin-top: 10px;
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+
+    .helper-text {
+      margin-top: 18px;
+      color: rgba(245, 247, 251, 0.56);
+      font-size: 0.86rem;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 930px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .signal-stage {
+        min-height: 420px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .page-shell {
+        padding: 16px;
+      }
+
+      .dashboard {
+        padding: 16px;
+        border-radius: 22px;
+      }
+
+      .topbar,
+      .status-row {
+        flex-direction: column;
+        align-items: start;
+      }
+
+      .signal-stage {
+        min-height: 340px;
+      }
+
+      .control-card,
+      .display-card {
+        padding: 18px;
+      }
+
+      .info-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="particleCanvas" aria-hidden="true"></canvas>
+
+  <main class="page-shell">
+    <section class="dashboard" aria-labelledby="pageTitle">
+      <div class="topbar">
+        <div class="brand-chip">
+          <span class="brand-dot" aria-hidden="true"></span>
+          JavaScript Stoplight
+        </div>
+          <div class="mini-chip">
+          <span class="mini-dot" aria-hidden="true"></span>
+          Single File
+        </div>
+      </div>
+
+      <div class="layout">
+        <article class="display-card">
+          <div class="signal-stage" id="signalStage">
+            <div class="signal-glow" id="signalGlow"></div>
+            <img
+              id="myImage"
+              src="data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2010%2010%27%3E%3C/svg%3E"
+              alt="Stoplight signal"
+            >
+          </div>
+
+          <div class="status-row">
+            <div class="status-copy" aria-live="polite">
+              <p class="status-label">Signal</p>
+              <h2 id="statusText" class="status-value">STOP</h2>
+              <p id="statusDescription" class="status-description">Red means stop.</p>
+            </div>
+            <div id="statusPill" class="status-pill">Stop Mode</div>
+          </div>
+        </article>
+
+        <aside class="control-card">
+          <div class="hero-copy">
+            <p class="section-label">Interactive Control</p>
+            <h1 id="pageTitle">Pick a light.</h1>
+            <p class="hero-text">Click a button to change the signal.</p>
+          </div>
+
+          <div class="button-stack">
+            <button
+              type="button"
+              class="light-button active"
+              data-color="red"
+              onclick="setLight('red')"
+              aria-pressed="true"
+            >
+              <span class="button-copy">
+                <span class="button-dot red" aria-hidden="true"></span>
+                <span class="button-text">
+                  <strong>Red Light</strong>
+                  <span>Stop</span>
+                </span>
+              </span>
+              <span class="button-key">Key 1</span>
+            </button>
+
+            <button
+              type="button"
+              class="light-button"
+              data-color="yellow"
+              onclick="setLight('yellow')"
+              aria-pressed="false"
+            >
+              <span class="button-copy">
+                <span class="button-dot yellow" aria-hidden="true"></span>
+                <span class="button-text">
+                  <strong>Yellow Light</strong>
+                  <span>Ready</span>
+                </span>
+              </span>
+              <span class="button-key">Key 2</span>
+            </button>
+
+            <button
+              type="button"
+              class="light-button"
+              data-color="green"
+              onclick="setLight('green')"
+              aria-pressed="false"
+            >
+              <span class="button-copy">
+                <span class="button-dot green" aria-hidden="true"></span>
+                <span class="button-text">
+                  <strong>Green Light</strong>
+                  <span>Go</span>
+                </span>
+              </span>
+              <span class="button-key">Key 3</span>
+            </button>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-card">
+              <span>Meaning</span>
+              <strong id="ruleText">Stop at the line.</strong>
+            </div>
+            <div class="info-card">
+              <span>Action</span>
+              <strong id="actionText">Wait for the next signal.</strong>
+            </div>
+          </div>
+
+          <p class="helper-text">Keys: 1, 2, 3.</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const signalData = {
+      red: {
+        text: "STOP",
+        description: "Red means stop.",
+        mode: "Stop Mode",
+        rule: "Stop at the line.",
+        action: "Wait for the next signal.",
+        accent: "#ff4d5f",
+        accentSoft: "rgba(255, 77, 95, 0.2)",
+        image: buildSignalSvg("red"),
+        alt: "Red stoplight signal"
+      },
+      yellow: {
+        text: "READY",
+        description: "Yellow means slow down.",
+        mode: "Ready Mode",
+        rule: "Prepare to stop or move carefully.",
+        action: "Check the road and be ready.",
+        accent: "#ffd54a",
+        accentSoft: "rgba(255, 213, 74, 0.2)",
+        image: buildSignalSvg("yellow"),
+        alt: "Yellow stoplight signal"
+      },
+      green: {
+        text: "GO",
+        description: "Green means go when clear.",
+        mode: "Go Mode",
+        rule: "Move only when it is safe.",
+        action: "Continue with caution.",
+        accent: "#35de7e",
+        accentSoft: "rgba(53, 222, 126, 0.2)",
+        image: buildSignalSvg("green"),
+        alt: "Green stoplight signal"
+      }
+    };
+
+    function buildSignalSvg(activeColor) {
+      const lights = [
+        { key: "red", y: 124, color: "#ff4d5f" },
+        { key: "yellow", y: 280, color: "#ffd54a" },
+        { key: "green", y: 436, color: "#35de7e" }
+      ];
+
+      const lampMarkup = lights.map((light) => {
+        const isActive = light.key === activeColor;
+        const lampColor = isActive ? light.color : "#10161f";
+        const coreColor = isActive ? light.color : "#070b12";
+        const glowMarkup = isActive
+          ? `
+            <circle cx="160" cy="${light.y}" r="98" fill="${light.color}" opacity="0.16" />
+            <circle cx="160" cy="${light.y}" r="82" fill="${light.color}" opacity="0.24" />
+          `
+          : "";
+
+        return `
+          ${glowMarkup}
+          <circle cx="160" cy="${light.y}" r="62" fill="${lampColor}" stroke="#3e4b5f" stroke-width="6" />
+          <circle cx="160" cy="${light.y}" r="40" fill="${coreColor}" opacity="${isActive ? "1" : "0.32"}" />
+          <ellipse cx="143" cy="${light.y - 18}" rx="18" ry="10" fill="#ffffff" opacity="${isActive ? "0.34" : "0.08"}" />
+        `;
+      }).join("");
+
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 560">
+          <defs>
+            <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2f3949" />
+              <stop offset="100%" stop-color="#0f141d" />
+            </linearGradient>
+            <linearGradient id="innerFrame" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0f141d" />
+              <stop offset="100%" stop-color="#06090e" />
+            </linearGradient>
+          </defs>
+          <rect x="70" y="18" width="180" height="510" rx="46" fill="url(#frame)" stroke="#566377" stroke-width="5" />
+          <rect x="96" y="42" width="128" height="462" rx="34" fill="url(#innerFrame)" />
+          ${lampMarkup}
+          <rect x="145" y="528" width="30" height="18" rx="8" fill="#334055" />
+        </svg>
+      `;
+
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
+    function setLight(color) {
+      const selected = signalData[color];
+      const image = document.getElementById("myImage");
+      const statusText = document.getElementById("statusText");
+      const statusDescription = document.getElementById("statusDescription");
+      const statusPill = document.getElementById("statusPill");
+      const ruleText = document.getElementById("ruleText");
+      const actionText = document.getElementById("actionText");
+      const signalStage = document.getElementById("signalStage");
+      const signalGlow = document.getElementById("signalGlow");
+      const root = document.documentElement;
+
+      document.getElementById("myImage").src = selected.image;
+      image.alt = selected.alt;
+      statusText.textContent = selected.text;
+      statusDescription.textContent = selected.description;
+      statusPill.textContent = selected.mode;
+      ruleText.textContent = selected.rule;
+      actionText.textContent = selected.action;
+
+      root.style.setProperty("--accent", selected.accent);
+      root.style.setProperty("--accent-soft", selected.accentSoft);
+      signalGlow.style.background = selected.accentSoft;
+
+      document.querySelectorAll(".light-button").forEach((button) => {
+        const isActive = button.dataset.color === color;
+        button.classList.toggle("active", isActive);
+        button.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
+
+      signalStage.classList.remove("pop");
+      void signalStage.offsetWidth;
+      signalStage.classList.add("pop");
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "1") {
+        setLight("red");
+      } else if (event.key === "2") {
+        setLight("yellow");
+      } else if (event.key === "3") {
+        setLight("green");
+      }
+    });
+
+    const canvas = document.getElementById("particleCanvas");
+    const context = canvas.getContext("2d");
+    const pointer = {
+      x: null,
+      y: null,
+      active: false
+    };
+    let particles = [];
+    let animationFrameId = 0;
+
+    function resizeCanvas() {
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * ratio;
+      canvas.height = window.innerHeight * ratio;
+      canvas.style.width = window.innerWidth + "px";
+      canvas.style.height = window.innerHeight + "px";
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.scale(ratio, ratio);
+      createParticles();
+    }
+
+    function createParticles() {
+      const particleCount = Math.min(72, Math.max(34, Math.floor((window.innerWidth * window.innerHeight) / 23000)));
+      particles = Array.from({ length: particleCount }, () => ({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        vx: (Math.random() - 0.5) * 0.55,
+        vy: (Math.random() - 0.5) * 0.55,
+        radius: Math.random() * 1.5 + 0.7
+      }));
+    }
+
+    function drawParticles() {
+      context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+      for (let i = 0; i < particles.length; i += 1) {
+        const particle = particles[i];
+        particle.x += particle.vx;
+        particle.y += particle.vy;
+
+        if (particle.x <= 0 || particle.x >= window.innerWidth) {
+          particle.vx *= -1;
+        }
+
+        if (particle.y <= 0 || particle.y >= window.innerHeight) {
+          particle.vy *= -1;
+        }
+
+        if (pointer.active) {
+          const dx = pointer.x - particle.x;
+          const dy = pointer.y - particle.y;
+          const distance = Math.sqrt((dx * dx) + (dy * dy));
+
+          if (distance < 150) {
+            particle.x -= dx * 0.0025;
+            particle.y -= dy * 0.0025;
+          }
+        }
+
+        context.beginPath();
+        context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+        context.fillStyle = "rgba(255, 255, 255, 0.7)";
+        context.fill();
+
+        for (let j = i + 1; j < particles.length; j += 1) {
+          const other = particles[j];
+          const lineDx = particle.x - other.x;
+          const lineDy = particle.y - other.y;
+          const lineDistance = Math.sqrt((lineDx * lineDx) + (lineDy * lineDy));
+
+          if (lineDistance < 130) {
+            const opacity = 1 - (lineDistance / 130);
+            context.beginPath();
+            context.moveTo(particle.x, particle.y);
+            context.lineTo(other.x, other.y);
+            context.strokeStyle = "rgba(255, 255, 255, " + (opacity * 0.24) + ")";
+            context.lineWidth = 1;
+            context.stroke();
+          }
+        }
+      }
+
+      animationFrameId = window.requestAnimationFrame(drawParticles);
+    }
+
+    window.addEventListener("mousemove", (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.active = true;
+    });
+
+    window.addEventListener("touchmove", (event) => {
+      if (event.touches[0]) {
+        pointer.x = event.touches[0].clientX;
+        pointer.y = event.touches[0].clientY;
+        pointer.active = true;
+      }
+    }, { passive: true });
+
+    window.addEventListener("mouseleave", () => {
+      pointer.active = false;
+    });
+
+    window.addEventListener("touchend", () => {
+      pointer.active = false;
+    });
+
+    window.addEventListener("resize", () => {
+      window.cancelAnimationFrame(animationFrameId);
+      resizeCanvas();
+      drawParticles();
+    });
+
+    resizeCanvas();
+    setLight("red");
+    drawParticles();
+  </script>
+</body>
+</html>
